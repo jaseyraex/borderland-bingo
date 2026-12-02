@@ -46,13 +46,14 @@ export class BingoRoom extends DurableObject {
     if(url.pathname.endsWith("/snapshot")){const s=await this.load();return s?Response.json(this.publicSnapshot()):Response.json({error:"Room not found."},{status:404});}
     if(url.pathname.endsWith("/join")&&request.method==="POST"){
       const s=await this.load();if(!s)return Response.json({error:"Room not found."},{status:404});
-      const b=await request.json();if(s.started)return Response.json({error:"This game has already started."},{status:409});
+      const b=await request.json();if(s.ended)return Response.json({error:"This room has ended."},{status:410});if(s.started)return Response.json({error:"This game has already started."},{status:409});
       if(s.players.length>=s.capacity)return Response.json({error:"Room is full."},{status:409});
       if(!b.name?.trim())return Response.json({error:"Player name is required."},{status:400});
       const id=crypto.randomUUID(),token=crypto.randomUUID();s.players.push({id,token,name:b.name.trim().slice(0,24),role:"PLAYER",card:makeCard(),marks:[12]});await this.save();this.broadcast("PLAYER_JOINED");return Response.json({playerId:id,playerToken:token,snapshot:this.personalSnapshot(id)},{status:201});
     }
     if(url.pathname.endsWith("/socket")){
       const s=await this.load();if(!s)return new Response("Room not found",{status:404});
+      if(s.ended)return new Response("This room has ended.",{status:410});
       if(request.headers.get("Upgrade")!=="websocket")return new Response("Expected websocket",{status:426});
       const playerId=url.searchParams.get("playerId"),token=url.searchParams.get("token");if(!s.players.some(p=>p.id===playerId&&p.token===token))return new Response("Player session not authorized",{status:403});
       const pair=new WebSocketPair(),client=pair[0],server=pair[1];server.accept();this.sockets.set(server,playerId);
@@ -95,11 +96,21 @@ export class BingoRoom extends DurableObject {
     }else if(msg.type==="RESET"){
       if(p.role!=="HOST")return;s.calls=[];s.winners=[];s.announcement=null;s.paused=true;s.players.forEach(pl=>pl.marks=[12]);await this.save();this.broadcast("RESET");
     }else if(msg.type==="EXIT"){
-      // Only an explicit exit removes a player. Socket disconnects (background tabs/mobile sleep)
-      // intentionally retain room membership so reconnecting players are not left behind.
-      s.players=s.players.filter(x=>x.id!==id);
-      await this.save();
-      this.broadcast("PLAYER_LEFT");
+      // An explicit host exit ends the entire room and notifies every connected player.
+      // Ordinary players only leave themselves; passive socket disconnects never remove members.
+      if(p.role==="HOST"){
+        s.ended=true;
+        s.started=false;
+        s.paused=true;
+        await this.save();
+        this.broadcast("GAME_ENDED",{message:"The host has ended the game."});
+        for(const sock of [...this.sockets.keys()]){try{sock.close(1000,"Game ended by host");}catch{}}
+        this.sockets.clear();
+      }else{
+        s.players=s.players.filter(x=>x.id!==id);
+        await this.save();
+        this.broadcast("PLAYER_LEFT");
+      }
     }else if(msg.type==="KICK"){
       if(p.role!=="HOST"){this.send(ws,"KICK_FAILED",{message:"Only the host can remove players."});return;}
       const targetId=msg.playerId;

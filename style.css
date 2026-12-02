@@ -276,3 +276,29 @@ button { font-weight: 600; letter-spacing: .7px; }
 .board button { font-weight: 600; }
 .game h2, .panel h2 { font-family: "Playfair Display", serif; }
 .exit-confirm h2 { font-family: "Fredoka", sans-serif; }
+
+
+/* Exit confirmation follows the selected site theme. */
+.shell:not(.dark-mode) .exit-confirm{
+  background:#f7f4ec!important;
+  color:#252a25!important;
+  border:1px solid #c4a263!important;
+  box-shadow:0 20px 70px #0003!important;
+}
+.shell:not(.dark-mode) .exit-confirm h2{color:#252a25!important}
+.shell:not(.dark-mode) .exit-confirm p{color:#535950!important}
+.shell:not(.dark-mode) .exit-confirm .alt{
+  background:#fffdf8!important;color:#252a25!important;border:1px solid #d7d1c5!important;
+}
+.shell:not(.dark-mode) .exit-confirm .danger{
+  background:#9e3037!important;color:#fff!important;border:1px solid #9e3037!important;
+}
+.dark-mode .exit-confirm{
+  background:#25292e!important;color:#e7e9ea!important;border-color:#3b3f44!important;
+}
+.dark-mode .exit-confirm h2,.dark-mode .exit-confirm p{color:#e7e9ea!important}
+.dark-mode .exit-confirm .alt{background:#30343a!important;color:#e7e9ea!important;border-color:#454a51!important}
+.dark-mode .exit-confirm .danger{background:#9e3037!important;color:#fff!important}
+.exit-confirm p{font-size:16px;line-height:1.5;margin:12px auto 24px;max-width:310px}
+.exit-confirm .kick-confirm-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.exit-confirm .kick-confirm-actions button{min-width:135px}

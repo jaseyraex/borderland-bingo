@@ -58,6 +58,7 @@ export default function App() {
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [kickTarget, setKickTarget] = useState(null);
   const [kickedNotice, setKickedNotice] = useState(false);
+  const [gameEndedNotice, setGameEndedNotice] = useState(false);
   const [exitConfirm, setExitConfirm] = useState(false);
   const socketRef = useRef(null);
   const lastCallRef = useRef(0);
@@ -87,6 +88,16 @@ export default function App() {
   }
 
   function handleServerMessage(message) {
+    if (message.type === "GAME_ENDED") {
+      reconnectEnabledRef.current = false;
+      if (reconnectTimerRef.current) { clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+      if (socketRef.current) { const socket = socketRef.current; socketRef.current = null; try { socket.close(); } catch {} }
+      localStorage.removeItem("borderlandBingoSession");
+      setRunning(false); setCountdown(0); setRoomStarted(false);
+      setServerState(null); setPlayerId(""); setPlayerToken(""); setPage("home");
+      if (!isHost) setGameEndedNotice(true);
+      return;
+    }
     if (message.snapshot) {
       applySnapshot(message.snapshot);
       if (message.snapshot.started) setPage("game");
@@ -189,7 +200,7 @@ export default function App() {
       setPage("join");
     }
   }, []);
-  // Restore an existing room session after refresh, including the host's session.
+ // Restore an existing room session after refresh, including the host's session.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("room")) return;
     const saved = localStorage.getItem("borderlandBingoSession");
@@ -270,18 +281,23 @@ export default function App() {
   function confirmExitRoom() {
     setExitConfirm(false);
     setRunning(false); setCountdown(0); setRoomStarted(false);
-    // Explicitly remove this player from the room. Background/tab disconnects do not remove players.
+    reconnectEnabledRef.current = false;
+    if (reconnectTimerRef.current) { clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+    const isCurrentHost = isHost;
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: "EXIT" }));
       setTimeout(() => {
         if (socketRef.current) { socketRef.current.close(); socketRef.current = null; }
-        setServerState(null); setPlayerId(""); setPlayerToken(""); localStorage.removeItem("borderlandBingoSession");
+        setServerState(null); setPlayerId(""); setPlayerToken("");
+        localStorage.removeItem("borderlandBingoSession");
         setPage("home");
-      }, 120);
+      }, 250);
     } else {
       if (socketRef.current) { socketRef.current.close(); socketRef.current = null; }
-      setServerState(null); setPlayerId(""); setPlayerToken(""); localStorage.removeItem("borderlandBingoSession");
+      setServerState(null); setPlayerId(""); setPlayerToken("");
+      localStorage.removeItem("borderlandBingoSession");
       setPage("home");
+      if (isCurrentHost) alert("You were disconnected. The room could not be notified that the game ended.");
     }
   }
   function resetCalls() {
@@ -388,7 +404,8 @@ export default function App() {
       </aside>
       {serverState?.announcement && !announcementDismissed && <div className="overlay"><div className="confetti" aria-hidden="true">{Array.from({length: 70}, (_, i) => <span key={i} style={{left: `${(i * 37) % 100}%`, animationDelay: `${(i % 17) * -0.23}s`, animationDuration: `${3.2 + (i % 9) * 0.35}s`, transform: `rotate(${(i * 53) % 360}deg`}} />)}</div><div className="winbox"><button className="popup-close" aria-label="Close winner popup" onClick={()=>setAnnouncementDismissed(true)}>×</button><div>🏆</div><small>CONGRATULATIONS!</small><h1>BINGO!</h1><p><b>{serverState.announcement.name}</b> won! (Winner #{serverState.announcement.order})</p><div className="winner-list"><strong>WINNERS IN ORDER</strong>{(serverState.winners||[]).map((w,i)=><div key={w.playerId||i}>{w.name}</div>)}</div>{isHost && <button onClick={() => {setAnnouncementDismissed(false);sendAction("CONTINUE")}}>CONTINUE GAME</button>}</div></div>}
     </main>}
-    {exitConfirm && <div className="overlay exit-confirm-overlay" role="dialog" aria-modal="true"><div className="winbox exit-confirm"><h2>LEAVE GAME?</h2><p>This will exit the game and remove you from the room.</p><div className="kick-confirm-actions"><button className="alt" onClick={()=>setExitConfirm(false)}>CANCEL</button><button onClick={confirmExitRoom}>EXIT GAME</button></div></div></div>}
+    {exitConfirm && <div className="overlay exit-confirm-overlay" role="dialog" aria-modal="true"><div className="winbox exit-confirm"><h2>{isHost ? "LEAVE THIS GAME?" : "LEAVE GAME?"}</h2><p>{isHost ? "You are the host. This will exit the room and end the game." : "This will exit the game and remove you from the room."}</p><div className="kick-confirm-actions"><button className="alt" onClick={()=>setExitConfirm(false)}>CANCEL</button><button className="danger" onClick={confirmExitRoom}>EXIT GAME</button></div></div></div>}
+    {gameEndedNotice && <div className="overlay removed-overlay" role="dialog" aria-modal="true"><div className="winbox removed-box"><h2>GAME ENDED</h2><p>The host has ended the game. The room is now closed.</p><button onClick={()=>setGameEndedNotice(false)}>RETURN TO HOMEPAGE</button></div></div>}
     {kickTarget && <div className="overlay kick-confirm-overlay" role="dialog" aria-modal="true"><div className="winbox kick-confirm"><button className="popup-close" aria-label="Close" onClick={()=>setKickTarget(null)}>×</button><h2>REMOVE PLAYER?</h2><p>Are you sure you want to remove <b>{kickTarget.name}</b> from this room?</p><p className="hint">They will be notified and returned to the homepage.</p><div className="kick-confirm-actions"><button className="alt" onClick={()=>setKickTarget(null)}>CANCEL</button><button className="danger" onClick={confirmKick}>REMOVE PLAYER</button></div></div></div>}
     {kickedNotice && <div className="overlay removed-overlay" role="dialog" aria-modal="true"><div className="winbox removed-box"><h2>SORRY!</h2><p>You have been removed by the host.</p><button onClick={()=>{setKickedNotice(false);goHome();}}>RETURN TO HOMEPAGE</button></div></div>}
     <footer>♠ BORDERLAND BINGO</footer>
