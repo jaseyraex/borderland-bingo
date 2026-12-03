@@ -60,6 +60,8 @@ export default function App() {
   const [kickedNotice, setKickedNotice] = useState(false);
   const [gameEndedNotice, setGameEndedNotice] = useState(false);
   const [exitConfirm, setExitConfirm] = useState(false);
+  const [appDialog, setAppDialog] = useState(null);
+  const dialogResolveRef = useRef(null);
   const socketRef = useRef(null);
   const lastCallRef = useRef(0);
   const fanfareRef = useRef(null);
@@ -69,6 +71,26 @@ export default function App() {
 
   const selectedWin = win(board, marks, patternsChosen, calls);
   const isHost = serverState?.players?.some(p => p.id === playerId && p.role === "HOST") || false;
+
+  function showNotice(message, title = "QUICK NOTE") {
+    setAppDialog({ type: "notice", title, message: String(message || "Something happened.") });
+  }
+
+  function askConfirm(message, title = "JUST CHECKING") {
+    return new Promise((resolve) => {
+      dialogResolveRef.current = resolve;
+      setAppDialog({ type: "confirm", title, message });
+    });
+  }
+
+  function closeAppDialog(answer = false) {
+    setAppDialog(null);
+    if (dialogResolveRef.current) {
+      const resolve = dialogResolveRef.current;
+      dialogResolveRef.current = null;
+      resolve(answer);
+    }
+  }
 
   function applySnapshot(s) {
     if (!s) return;
@@ -106,10 +128,10 @@ export default function App() {
     if (message.type === "STARTED") { setPage("game"); setCountdown(3); }
     if (message.type === "NEW_ROUND") { setPage("lobby"); setCountdown(0); }
     if (message.type === "RESET") { setPage("game"); setCountdown(0); }
-    if (message.type === "CLAIM_REJECTED") alert(message.message || "Bingo claim rejected.");
-    if (message.type === "ERROR") alert(message.message || "Connection error.");
+    if (message.type === "CLAIM_REJECTED") showNotice(message.message || "Bingo claim rejected.", "BINGO CHECK");
+    if (message.type === "ERROR") showNotice(message.message || "Connection error.", "CONNECTION NOTE");
     if (message.type === "KICK_SUCCESS") { /* host receives room snapshot; no browser prompt */ }
-    if (message.type === "KICK_FAILED") { alert(message.message || "Unable to remove player."); }
+    if (message.type === "KICK_FAILED") { showNotice(message.message || "Unable to remove player.", "PLAYER UPDATE"); }
     if (message.type === "KICKED") { reconnectEnabledRef.current = false; if(reconnectTimerRef.current){clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;} if(socketRef.current){socketRef.current.close();socketRef.current=null;} localStorage.removeItem("borderlandBingoSession"); setServerState(null); setPlayerId(""); setPlayerToken(""); setPage("home"); setKickedNotice(true); }
   }
 
@@ -173,7 +195,7 @@ export default function App() {
 
   function sendAction(type, payload = {}) {
     if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({type, ...payload}));
-    else alert("Not connected to the room yet. Please wait and try again.");
+    else showNotice("Not connected to the room yet. Please wait and try again.", "RECONNECTING");
   }
   useEffect(() => {
     fanfareRef.current = new Audio("/sounds/fanfare.mp3");
@@ -200,7 +222,8 @@ export default function App() {
       setPage("join");
     }
   }, []);
- // Restore an existing room session after refresh, including the host's session.
+
+  // Restore an existing room session after refresh, including the host's session.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("room")) return;
     const saved = localStorage.getItem("borderlandBingoSession");
@@ -222,25 +245,25 @@ export default function App() {
 
   function copyRoomLink() {
     const link = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}`;
-    navigator.clipboard?.writeText(link).then(() => alert("Room joining link copied!"), () => alert(link));
+    navigator.clipboard?.writeText(link).then(() => showNotice("Room joining link copied!", "LINK COPIED"), () => showNotice(link, "ROOM LINK"));
   }
 
   function create() {
-    if (!name.trim()) return alert("Please enter your player name first.");
+    if (!name.trim()) return showNotice("Please enter your player name first.", "ONE QUICK THING");
     setPage("create");
   }
   async function createRoom() {
-    if (!roomName.trim()) return alert("Please enter a room name.");
-    if (!patternsChosen.length) return alert("Choose at least one winning pattern.");
+    if (!roomName.trim()) return showNotice("Please enter a room name.", "ROOM NAME NEEDED");
+    if (!patternsChosen.length) return showNotice("Choose at least one winning pattern.", "PICK A PATTERN");
     const capacity = Number(roomCapacity);
-    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 50) return alert("Set room capacity to any whole number from 1 to 50.");
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 50) return showNotice("Set room capacity to any whole number from 1 to 50.", "ROOM CAPACITY");
     try {
       const result = await createRoomApi({hostName:name.trim(),roomName:roomName.trim(),capacity,patterns:patternsChosen,interval:speed});
       const id=result.hostPlayerId || "host";
       setPlayerId(id); setPlayerToken(result.hostToken); applySnapshot(result); setRoomStarted(false); setPage("lobby");
       localStorage.setItem("borderlandBingoSession", JSON.stringify({code:result.code,playerId:id,playerToken:result.hostToken,name:name.trim(),roomName:roomName.trim(),role:"HOST"}));
       attachSocket(result.code,id,result.hostToken);
-    } catch (e) { alert(e.message || "Unable to create room. Make sure multiplayer backend is deployed."); }
+    } catch (e) { showNotice(e.message || "Unable to create room. Make sure multiplayer backend is deployed.", "ROOM NOT CREATED"); }
   }
   function goHome() {
     reconnectEnabledRef.current = false;
@@ -257,7 +280,7 @@ export default function App() {
   }
   function confirmKick() {
     if (!kickTarget) return;
-    if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) { alert("Host connection is not ready. Please try again."); setKickTarget(null); return; }
+    if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) { showNotice("Host connection is not ready. Please try again.", "CONNECTION NOTE"); setKickTarget(null); return; }
     sendAction("KICK", {playerId: kickTarget.id});
     setKickTarget(null);
   }
@@ -297,16 +320,16 @@ export default function App() {
       setServerState(null); setPlayerId(""); setPlayerToken("");
       localStorage.removeItem("borderlandBingoSession");
       setPage("home");
-      if (isCurrentHost) alert("You were disconnected. The room could not be notified that the game ended.");
+      if (isCurrentHost) showNotice("You were disconnected. The room could not be notified that the game ended.", "CONNECTION LOST");
     }
   }
-  function resetCalls() {
-    if (confirm("Reset all called numbers and marked tiles for this round?")) {
+  async function resetCalls() {
+    if (await askConfirm("Reset all called numbers and marked tiles for this round?", "RESET THIS ROUND?")) {
       sendAction("RESET"); setWon(false); setRunning(false); setCountdown(0); if (fanfareRef.current) { fanfareRef.current.pause(); fanfareRef.current.currentTime = 0; }
     }
   }
-  function endRound() {
-    if (confirm("End this round and return to the lobby? A fresh card and caller sequence will be created.")) {
+  async function endRound() {
+    if (await askConfirm("End this round and return to the lobby? A fresh card and caller sequence will be created.", "END THIS ROUND?")) {
       sendAction("NEW_ROUND"); setWon(false); setRunning(false); setCountdown(0); if (fanfareRef.current) { fanfareRef.current.pause(); fanfareRef.current.currentTime = 0; }
     }
   }
@@ -351,9 +374,9 @@ export default function App() {
 
     {page === "home" && <main className="hero">
       <img className="hero-logo clickable-logo" onClick={goHome} role="button" tabIndex="0" onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" ")goHome();}} src="/borderland-bingo-logo.png" alt="Borderland Bingo" />
-      <p>Gather your people. Watch the numbers. Mark your card.<br />One call could change everything.</p>
+      <p>Bring your luck. Bring your friends. Let’s BINGO!</p>
       <div className="home-fields"><label>PLAYER NAME</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter your player name" maxLength={24} /></div>
-      <div className="home-actions"><button onClick={create}>CREATE A GAME ↗</button><button className="alt" onClick={() => { if (!name.trim()) return alert("Please enter your player name first."); setPage("join"); }}>JOIN A GAME</button></div>
+      <div className="home-actions"><button onClick={create}>CREATE A GAME ↗</button><button className="alt" onClick={() => { if (!name.trim()) return showNotice("Please enter your player name first.", "ONE QUICK THING"); setPage("join"); }}>JOIN A GAME</button></div>
       <div className="tags">75 BALLS　·　5×5 CARDS　·　PLAY TOGETHER</div>
     </main>}
 
@@ -369,9 +392,9 @@ export default function App() {
     {page === "join" && <main className="panel">
       <button className="back" onClick={() => { setPage("home"); setSharedLink(false); }}>← BACK</button><small>PLAYER SETUP</small><h2>Join a game</h2>
       {sharedLink ? <><p className="hint">You're joining room <b>{code}</b>. Enter your player name to continue.</p><label>PLAYER NAME</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter your player name" maxLength={24}/></> : <><p className="hint">Joining as <b>{name}</b></p><label>ROOM CODE</label><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Enter room code" maxLength={5}/></>}
-      <button className="primary-wide" onClick={async () => { if (!name.trim()) return alert("Please enter your player name."); if (!code.trim()) return alert("Please enter the room code."); try { const result=await joinRoomApi(code.trim().toUpperCase(),name.trim()); setPlayerId(result.playerId); setPlayerToken(result.playerToken); applySnapshot(result.snapshot); setPage("lobby");
+      <button className="primary-wide" onClick={async () => { if (!name.trim()) return showNotice("Please enter your player name.", "ONE QUICK THING"); if (!code.trim()) return showNotice("Please enter the room code.", "ROOM CODE NEEDED"); try { const result=await joinRoomApi(code.trim().toUpperCase(),name.trim()); setPlayerId(result.playerId); setPlayerToken(result.playerToken); applySnapshot(result.snapshot); setPage("lobby");
       localStorage.setItem("borderlandBingoSession", JSON.stringify({code:code.trim().toUpperCase(),playerId:result.playerId,playerToken:result.playerToken,name:name.trim(),roomName:result.snapshot?.roomName || "",role:"PLAYER"}));
-      attachSocket(code.trim().toUpperCase(),result.playerId,result.playerToken); } catch(e) { alert(e.message || "Unable to join room."); } }}>JOIN ROOM</button>
+      attachSocket(code.trim().toUpperCase(),result.playerId,result.playerToken); } catch(e) { showNotice(e.message || "Unable to join room.", "COULDN’T JOIN"); } }}>JOIN ROOM</button>
       <p className="hint">Players can join only while the host is in the lobby. Once the game starts, joining is closed.</p>
     </main>}
 
@@ -408,6 +431,18 @@ export default function App() {
     {gameEndedNotice && <div className="overlay removed-overlay" role="dialog" aria-modal="true"><div className="winbox removed-box"><h2>GAME ENDED</h2><p>The host has ended the game. The room is now closed.</p><button onClick={()=>setGameEndedNotice(false)}>RETURN TO HOMEPAGE</button></div></div>}
     {kickTarget && <div className="overlay kick-confirm-overlay" role="dialog" aria-modal="true"><div className="winbox kick-confirm"><button className="popup-close" aria-label="Close" onClick={()=>setKickTarget(null)}>×</button><h2>REMOVE PLAYER?</h2><p>Are you sure you want to remove <b>{kickTarget.name}</b> from this room?</p><p className="hint">They will be notified and returned to the homepage.</p><div className="kick-confirm-actions"><button className="alt" onClick={()=>setKickTarget(null)}>CANCEL</button><button className="danger" onClick={confirmKick}>REMOVE PLAYER</button></div></div></div>}
     {kickedNotice && <div className="overlay removed-overlay" role="dialog" aria-modal="true"><div className="winbox removed-box"><h2>SORRY!</h2><p>You have been removed by the host.</p><button onClick={()=>{setKickedNotice(false);goHome();}}>RETURN TO HOMEPAGE</button></div></div>}
+    {appDialog && <div className="overlay app-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">
+      <div className="winbox app-dialog">
+        <div className="app-dialog-mark" aria-hidden="true">{appDialog.type === "confirm" ? "?" : "!"}</div>
+        <small> BORDERLAND BINGO </small>
+        <h2 id="app-dialog-title">{appDialog.title}</h2>
+        <p>{appDialog.message}</p>
+        <div className="kick-confirm-actions">
+          {appDialog.type === "confirm" && <button className="alt" onClick={() => closeAppDialog(false)}>CANCEL</button>}
+          <button onClick={() => closeAppDialog(appDialog.type === "confirm")}>{appDialog.type === "confirm" ? "LET’S DO IT" : "GOT IT"}</button>
+        </div>
+      </div>
+    </div>}
     <footer>♠ BORDERLAND BINGO</footer>
   </div>;
 }
