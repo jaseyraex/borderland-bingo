@@ -579,3 +579,112 @@ button { font-weight: 700; letter-spacing: .2px; }
   .shell .home-actions button { min-width: 0; flex: 1; }
   .shell .app-dialog { padding: 28px 20px 22px !important; }
 }
+
+
+/* FIX: Carnival Pop winning-pattern buttons must visibly distinguish selected from unselected.
+   Match the specificity of the global button rule above so it cannot paint every pattern coral. */
+.shell .patterns button:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #fff0cf !important;
+  color: var(--cp-navy) !important;
+  border: 1px solid #8fc8ce !important;
+  box-shadow: none !important;
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
+}
+.shell .patterns button.chosen:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: var(--cp-coral) !important;
+  color: #fffaf4 !important;
+  border-color: var(--cp-coral) !important;
+  box-shadow: 0 3px 9px #d9574d20 !important;
+}
+.shell.dark-mode .patterns button:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #344363 !important;
+  color: var(--cp-text) !important;
+  border-color: #78bfc5 !important;
+}
+.shell.dark-mode .patterns button.chosen:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: var(--cp-coral) !important;
+  color: #fffaf4 !important;
+  border-color: #ff8c7c !important;
+}
+.shell .patterns button:not(:disabled):focus-visible {
+  outline: 3px solid #f6c85f !important;
+  outline-offset: 3px;
+}
+
+
+/* Carnival Pop bingo-card state fix.
+   These selectors intentionally outrank the site-wide button styling above. */
+.shell .board button:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #fffdfa !important;
+  color: #1c2a4a !important;
+  border: 1px solid #cbdcda !important;
+  box-shadow: 0 2px 5px #1c2a4a0b !important;
+  cursor: pointer !important;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.shell:not(.dark-mode) .board button.called:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #d9eeee !important;
+  color: #1c2a4a !important;
+  border: 2px solid #65b8bd !important;
+  box-shadow: inset 0 0 0 1px #65b8bd55, 0 2px 7px #368f9b18 !important;
+}
+.shell:not(.dark-mode) .board button.marked:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #f26b5b !important;
+  color: #fffaf4 !important;
+  border: 2px solid #df594d !important;
+  box-shadow: 0 3px 9px #df594d35 !important;
+}
+.shell:not(.dark-mode) .board button.free:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #fff0cf !important;
+  color: #df594d !important;
+  border: 2px solid #f0d58f !important;
+  cursor: default !important;
+}
+.shell.dark-mode .board button:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #304064 !important;
+  color: #fff7e9 !important;
+  border: 1px solid #52698d !important;
+  box-shadow: 0 2px 5px #080e2330 !important;
+  cursor: pointer !important;
+}
+.shell.dark-mode .board button.called:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #3b5273 !important;
+  color: #a8e3e2 !important;
+  border: 2px solid #65b8bd !important;
+  box-shadow: inset 0 0 0 1px #65b8bd55, 0 2px 8px #080e2330 !important;
+}
+.shell.dark-mode .board button.marked:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #f6c85f !important;
+  color: #1c2a4a !important;
+  border: 2px solid #ffe08a !important;
+  box-shadow: 0 3px 10px #f6c85f30 !important;
+}
+.shell.dark-mode .board button.free:not(.logo-home):not(.theme-toggle):not(.back):not(.alt):not(.text):not(.popup-close):not(.kick-mini) {
+  background: #3b4c6d !important;
+  color: #f6c85f !important;
+  border: 2px solid #60779a !important;
+  cursor: default !important;
+}
+.shell .board button:not(.free):not(:disabled):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.025);
+}
+.shell .board button:focus-visible {
+  outline: 3px solid #65b8bd !important;
+  outline-offset: 2px;
+}
+
+/* Carnival Pop: a called number is outlined only; it is NOT player-marked.
+   A solid fill is reserved exclusively for the player's manual mark. */
+.shell:not(.dark-mode) .board button.called:not(.marked):not(.free) {
+  background: #fffdfa !important;
+  color: #1c2a4a !important;
+  border: 3px solid #368f9b !important;
+  box-shadow: inset 0 0 0 1px #65b8bd55, 0 0 0 1px #65b8bd22 !important;
+}
+.shell.dark-mode .board button.called:not(.marked):not(.free) {
+  background: #304064 !important;
+  color: #fff7e9 !important;
+  border: 3px solid #65b8bd !important;
+  box-shadow: inset 0 0 0 1px #65b8bd55, 0 0 0 1px #65b8bd22 !important;
+}
