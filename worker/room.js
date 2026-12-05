@@ -1,10 +1,18 @@
 import { DurableObject } from "cloudflare:workers";
 
 const PATTERNS = ["Horizontal","Vertical","Diagonal","Corners","X","Blackout"];
+function shuffle(values) {
+  const a = values.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 function makeCard() {
   const board=[];
   for (let c=0;c<5;c++) {
-    const nums=Array.from({length:15},(_,i)=>i+1+c*15).sort(()=>Math.random()-.5).slice(0,5);
+    const nums=shuffle(Array.from({length:15},(_,i)=>i+1+c*15)).slice(0,5);
     for(let r=0;r<5;r++){board[r]??=[];board[r][c]=nums[r];}
   }
   board[2][2]="FREE";return board;
@@ -46,9 +54,15 @@ export class BingoRoom extends DurableObject {
     if(url.pathname.endsWith("/snapshot")){const s=await this.load();return s?Response.json(this.publicSnapshot()):Response.json({error:"Room not found."},{status:404});}
     if(url.pathname.endsWith("/join")&&request.method==="POST"){
       const s=await this.load();if(!s)return Response.json({error:"Room not found."},{status:404});
-      const b=await request.json();if(s.ended)return Response.json({error:"This room has ended."},{status:410});if(s.started)return Response.json({error:"This game has already started."},{status:409});
-      if(s.players.length>=s.capacity)return Response.json({error:"Room is full."},{status:409});
+      const b=await request.json();if(s.ended)return Response.json({error:"This room has ended."},{status:410});
       if(!b.name?.trim())return Response.json({error:"Player name is required."},{status:400});
+      // Idempotent rejoin: a valid existing session is returned, never inserted twice.
+      if (b.playerId && b.playerToken) {
+        const existing = s.players.find(p => p.id === b.playerId && p.token === b.playerToken);
+        if (existing) return Response.json({playerId:existing.id,playerToken:existing.token,snapshot:this.personalSnapshot(existing.id),reconnected:true});
+      }
+      if(s.started)return Response.json({error:"This game has already started."},{status:409});
+      if(s.players.length>=s.capacity)return Response.json({error:"Room is full."},{status:409});
       const id=crypto.randomUUID(),token=crypto.randomUUID();s.players.push({id,token,name:b.name.trim().slice(0,24),role:"PLAYER",card:makeCard(),marks:[12]});await this.save();this.broadcast("PLAYER_JOINED");return Response.json({playerId:id,playerToken:token,snapshot:this.personalSnapshot(id)},{status:201});
     }
     if(url.pathname.endsWith("/socket")){

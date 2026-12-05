@@ -1,0 +1,22 @@
+BORDERLAND BINGO — PATCH NOTES
+
+Changes in this patch:
+1. Fixed the shared-invitation refresh loop: after a successful join, the ?room= invitation query is removed from the app URL. The saved player session can then restore on refresh instead of returning to the Join screen.
+2. Added idempotent backend rejoin support. A valid existing player ID + token is returned instead of inserting a second participant.
+3. Added clipboard fallback for browsers/iframes where navigator.clipboard is unavailable or blocked. Both room-link and room-code controls now use the same copy helper and show a confirmation.
+4. Fixed card randomization using Fisher–Yates shuffling in both the client helper and Cloudflare Durable Object card generator.
+5. Fixed winner-popup dismissal state so each new winner announcement is shown again, even if the host/player dismissed a previous announcement.
+
+Files changed:
+- App.jsx
+- multiplayer.js
+- game.js
+- worker/room.js
+
+Deployment:
+- Replace the corresponding files in your project with these versions.
+- Run npm install, then npm run build.
+- Deploy using your existing Cloudflare Workers deployment process (for example, npx wrangler deploy).
+- Keep your existing Worker name, Durable Object binding, and Cloudflare account configuration.
+
+Note: Dependency installation/build verification could not be completed in this environment because npm install timed out. Test in a staging room before using with a large live group.

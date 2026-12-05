@@ -68,6 +68,7 @@ export default function App() {
   const reconnectTimerRef = useRef(null);
   const reconnectAttemptsRef = useRef(0);
   const reconnectEnabledRef = useRef(true);
+  const lastAnnouncementKeyRef = useRef("");
 
   const selectedWin = win(board, marks, patternsChosen, calls);
   const isHost = serverState?.players?.some(p => p.id === playerId && p.role === "HOST") || false;
@@ -106,7 +107,12 @@ export default function App() {
     setParticipants((s.players || []).map(p => ({name:p.name,role:p.role,id:p.id})));
     setRunning(Boolean(s.started && !s.paused && !s.announcement));
     setWon(Boolean(s.announcement));
-    if (s.announcement && !announcementDismissed) setAnnouncementDismissed(false);
+    const announcementKey = s.announcement ? `${s.announcement.playerId || ""}:${s.announcement.order || 0}` : "";
+    if (announcementKey && announcementKey !== lastAnnouncementKeyRef.current) {
+      lastAnnouncementKeyRef.current = announcementKey;
+      setAnnouncementDismissed(false);
+    }
+    if (!announcementKey) lastAnnouncementKeyRef.current = "";
   }
 
   function handleServerMessage(message) {
@@ -243,10 +249,32 @@ export default function App() {
     }
   }, []);
 
+  async function copyText(text, successTitle = "COPIED") {
+    try {
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(String(text));
+      } else {
+        const field = document.createElement("textarea");
+        field.value = String(text);
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        document.body.removeChild(field);
+        if (!copied) throw new Error("Clipboard access was blocked.");
+      }
+      showNotice("Copied to clipboard!", successTitle);
+    } catch {
+      showNotice(`Automatic copying was blocked by your browser. You can copy this text:\n\n${text}`, "COPY MANUALLY");
+    }
+  }
   function copyRoomLink() {
     const link = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}`;
-    navigator.clipboard?.writeText(link).then(() => showNotice("Room joining link copied!", "LINK COPIED"), () => showNotice(link, "ROOM LINK"));
+    copyText(link, "ROOM LINK COPIED");
   }
+  function copyRoomCode() { copyText(code, "ROOM CODE COPIED"); }
 
   function create() {
     if (!name.trim()) return showNotice("Please enter your player name first.", "ONE QUICK THING");
@@ -392,15 +420,23 @@ export default function App() {
     {page === "join" && <main className="panel">
       <button className="back" onClick={() => { setPage("home"); setSharedLink(false); }}>← BACK</button><small>PLAYER SETUP</small><h2>Join a game</h2>
       {sharedLink ? <><p className="hint">You're joining room <b>{code}</b>. Enter your player name to continue.</p><label>PLAYER NAME</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter your player name" maxLength={24}/></> : <><p className="hint">Joining as <b>{name}</b></p><label>ROOM CODE</label><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Enter room code" maxLength={5}/></>}
-      <button className="primary-wide" onClick={async () => { if (!name.trim()) return showNotice("Please enter your player name.", "ONE QUICK THING"); if (!code.trim()) return showNotice("Please enter the room code.", "ROOM CODE NEEDED"); try { const result=await joinRoomApi(code.trim().toUpperCase(),name.trim()); setPlayerId(result.playerId); setPlayerToken(result.playerToken); applySnapshot(result.snapshot); setPage("lobby");
-      localStorage.setItem("borderlandBingoSession", JSON.stringify({code:code.trim().toUpperCase(),playerId:result.playerId,playerToken:result.playerToken,name:name.trim(),roomName:result.snapshot?.roomName || "",role:"PLAYER"}));
-      attachSocket(code.trim().toUpperCase(),result.playerId,result.playerToken); } catch(e) { showNotice(e.message || "Unable to join room.", "COULDN’T JOIN"); } }}>JOIN ROOM</button>
+      <button className="primary-wide" onClick={async () => { if (!name.trim()) return showNotice("Please enter your player name.", "ONE QUICK THING"); if (!code.trim()) return showNotice("Please enter the room code.", "ROOM CODE NEEDED"); try {
+      const normalizedCode=code.trim().toUpperCase();
+      let existing=null;
+      try { const saved=JSON.parse(localStorage.getItem("borderlandBingoSession")||"null"); if(saved?.code===normalizedCode&&saved?.playerId&&saved?.playerToken) existing=saved; } catch {}
+      const result=await joinRoomApi(normalizedCode,name.trim(),existing);
+      setPlayerId(result.playerId); setPlayerToken(result.playerToken); applySnapshot(result.snapshot); setPage(result.snapshot?.started?"game":"lobby");
+      localStorage.setItem("borderlandBingoSession", JSON.stringify({code:normalizedCode,playerId:result.playerId,playerToken:result.playerToken,name:name.trim(),roomName:result.snapshot?.roomName || "",role:result.snapshot?.players?.find(p=>p.id===result.playerId)?.role||"PLAYER"}));
+      // Remove the invitation query after joining so refresh restores this session instead of reopening Join.
+      window.history.replaceState({},"",window.location.pathname);
+      attachSocket(normalizedCode,result.playerId,result.playerToken);
+      } catch(e) { showNotice(e.message || "Unable to join room.", "COULDN’T JOIN"); } }}>JOIN ROOM</button>
       <p className="hint">Players can join only while the host is in the lobby. Once the game starts, joining is closed.</p>
     </main>}
 
     {page === "lobby" && <main className={`panel lobby ${isHost ? "host-lobby" : "player-lobby"}`}>
       <button className="back" onClick={() => {reconnectEnabledRef.current=false; if(reconnectTimerRef.current){clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;} setPage("home"); if(socketRef.current){socketRef.current.close();socketRef.current=null;} setServerState(null);setPlayerId("");setPlayerToken("");}}>← HOME</button><small>WAITING ROOM</small>
-      {isHost ? <><h2>{roomName}</h2><p className="room-label">ROOM CODE</p><div className="code">{code}<button className="copy" onClick={() => navigator.clipboard?.writeText(code)}>COPY CODE</button><button className="copy link-copy" title="Copy shareable joining link" aria-label="Copy shareable joining link" onClick={copyRoomLink}><svg viewBox="0 0 24 24" aria-hidden="true" className="link-icon"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 8.93"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 16.07"/></svg></button></div></> : <div className="player-room-heading"><h2>{roomName}</h2><span className="player-room-code">{code}<button className="copy" onClick={() => navigator.clipboard?.writeText(code)}>COPY</button><button className="copy link-copy" title="Copy shareable joining link" aria-label="Copy shareable joining link" onClick={copyRoomLink}>↗</button></span></div>}
+      {isHost ? <><h2>{roomName}</h2><p className="room-label">ROOM CODE</p><div className="code">{code}<button className="copy" onClick={copyRoomCode}>COPY CODE</button><button className="copy link-copy" title="Copy shareable joining link" aria-label="Copy shareable joining link" onClick={copyRoomLink}><svg viewBox="0 0 24 24" aria-hidden="true" className="link-icon"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 8.93"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 16.07"/></svg></button></div></> : <div className="player-room-heading"><h2>{roomName}</h2><span className="player-room-code">{code}<button className="copy" onClick={copyRoomCode}>COPY</button><button className="copy link-copy" title="Copy shareable joining link" aria-label="Copy shareable joining link" onClick={copyRoomLink}>↗</button></span></div>}
       {isHost ? <><h3>WINNING PATTERNS</h3><div className="patterns">{patterns.map((p) => <button key={p} type="button" aria-pressed={patternsChosen.includes(p)} className={patternsChosen.includes(p) ? "chosen" : ""} disabled={serverState?.started} onClick={() => { const next=patternsChosen.includes(p)?patternsChosen.filter(x=>x!==p):[...patternsChosen,p]; if(next.length){setPatternsChosen(next);sendAction("SET_PATTERNS",{patterns:next});} }}>{p}</button>)}</div><label>CALL INTERVAL</label>{speedSelect}</> : <div className="player-selected-patterns"><strong>WINNING PATTERN{patternsChosen.length>1?"S":""}</strong><span>{patternsChosen.join(" · ")}</span></div>}
       <div className="participant-summary"><strong>PARTICIPANTS: {participants.length}/{roomCapacity}</strong><span>Joining closes when the game starts.</span></div><div className="waiting-grid"><div className="participant-list"><h3>IN THE ROOM</h3>{participants.map((p,i)=><div className="participant" key={p.id||i}><span className="participant-name">♟ {p.name}</span>{p.role === "HOST" && <small className="host-label">HOST</small>}{isHost && p.role!=="HOST" && <button className="kick-mini" title={`Remove ${p.name}`} aria-label={`Remove ${p.name}`} onClick={(e)=>{e.stopPropagation();kickPlayer(p.id);}}>×</button>}</div>)}</div></div>
       {!isHost && <section className="waiting-card-preview"><h3>YOUR BINGO CARD</h3><div className="preview-letters">{letters.map(l=><b key={l}>{l}</b>)}</div><div className="preview-board">{board.flat().map((v,i)=><div key={i} className={v==="FREE"?"free":""}>{v}</div>)}</div><button className="alt refresh-card" onClick={()=>sendAction("REFRESH_CARD")}>↻ REFRESH CARD</button><p className="hint">You can refresh your card until the host starts the game.</p></section>}

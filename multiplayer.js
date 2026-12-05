@@ -5,8 +5,8 @@ export async function createRoomApi(payload){
   if(!r.ok)throw new Error(d.error||"Room creation failed");
   return d;
 }
-export async function joinRoomApi(code,name){
-  const r=await fetch(`${API}/rooms/${encodeURIComponent(code)}/join`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name})});
+export async function joinRoomApi(code,name,session=null){
+  const r=await fetch(`${API}/rooms/${encodeURIComponent(code)}/join`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,playerId:session?.playerId,playerToken:session?.playerToken})});
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(d.error||"Unable to join room");
   return d;
